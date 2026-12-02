@@ -1,0 +1,26 @@
+.track-drop-zone {
+  border-radius: 6px;
+  transition: outline-color 0.12s ease, background-color 0.12s ease;
+  outline: 2px dashed transparent;
+  outline-offset: 2px;
+}
+
+.track-drop-zone.over {
+  outline-color: var(--hatch-widget-accent, #4f8cff);
+  background-color: color-mix(in srgb, var(--hatch-widget-accent, #4f8cff) 12%, transparent);
+}
+
+.new-track-drop-zone {
+  border: 2px dashed var(--hatch-widget-border, #444);
+  border-radius: 8px;
+  padding: 10px;
+  text-align: center;
+  color: var(--hatch-widget-muted, #999);
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.new-track-drop-zone.over {
+  border-color: var(--hatch-widget-accent, #4f8cff);
+  background-color: color-mix(in srgb, var(--hatch-widget-accent, #4f8cff) 12%, transparent);
+  color: var(--hatch-widget-text, inherit);
+}

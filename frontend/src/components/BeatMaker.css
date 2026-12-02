@@ -1,0 +1,374 @@
+/* Beat Maker (Stage 2) — own stylesheet. Uses the app's :root variables
+   from App.css; do not redefine them here. */
+
+.beatmaker {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 20px;
+}
+
+.bm-transport {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bm-ctl {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.bm-ctl input[type='text'],
+.bm-ctl select {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 15px;
+}
+
+.bm-ctl input[type='range'] {
+  min-width: 120px;
+}
+
+.bm-name input[type='text'] {
+  width: 200px;
+}
+
+.bm-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bm-note {
+  margin: 0;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.bm-section {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 14px;
+}
+
+.bm-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.bm-section-head h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.bm-bar-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* --- step sequencer --- */
+.bm-seq {
+  overflow-x: auto;
+}
+
+.bm-seq-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.bm-seq-label {
+  width: 96px;
+  min-width: 96px;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-seq-beatnum {
+  flex: 1;
+  min-width: 26px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.bm-seq-beatnum.bm-beat {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.bm-step {
+  flex: 1;
+  min-width: 26px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 5px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.bm-step.bm-beat {
+  border-color: var(--muted);
+}
+
+.bm-step.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.bm-step.bm-playhead,
+.bm-seq-beatnum.bm-playhead {
+  outline: 2px solid var(--ok);
+  outline-offset: 1px;
+}
+
+.bm-step:disabled {
+  opacity: 0.35;
+}
+
+/* --- drum pads --- */
+.bm-pads {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+}
+
+.bm-pad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 14px 8px;
+  min-height: 64px;
+}
+
+.bm-pad:active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06121f;
+}
+
+.bm-pad-name {
+  font-weight: 700;
+}
+
+.bm-pad-key {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* --- piano roll --- */
+.bm-melody-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bm-pr-wrap {
+  display: flex;
+  overflow-x: auto;
+}
+
+.bm-pr-labels {
+  flex-shrink: 0;
+  width: 36px;
+}
+
+.bm-pr-label {
+  height: 22px;
+  line-height: 22px;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: right;
+  padding-right: 6px;
+}
+
+.bm-pr-label.bm-pr-c {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.bm-pr-grid {
+  position: relative;
+  flex-shrink: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.bm-pr-vline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+
+.bm-pr-vline.bm-beat-line {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.bm-pr-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ok);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.bm-pr-note {
+  position: absolute;
+  background: var(--accent-2);
+  border: 1px solid #9d8cff;
+  border-radius: 4px;
+  cursor: grab;
+  overflow: hidden;
+  z-index: 1;
+  touch-action: none;
+}
+
+.bm-pr-note-name {
+  font-size: 10px;
+  padding-left: 3px;
+  line-height: 20px;
+  pointer-events: none;
+}
+
+.bm-pr-resize {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+/* --- mixer --- */
+.bm-mix {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bm-mix-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.bm-mix-name {
+  width: 92px;
+  min-width: 92px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.bm-mix-ctl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.bm-mix-ctl input[type='range'] {
+  min-width: 90px;
+}
+
+.bm-mix-val {
+  min-width: 38px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bm-mix-btns {
+  display: flex;
+  gap: 4px;
+}
+
+.bm-master-fx {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+/* --- recorder --- */
+.bm-rec-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bm-rec-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.bm-rec-row input[type='text'] {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 15px;
+  width: 200px;
+}
+
+.bm-countin {
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.bm-rec-dot {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.bm-meter {
+  height: 12px;
+  background: #0e1015;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+}
+
+.bm-meter-fill {
+  height: 100%;
+  width: 0;
+  background: var(--ok);
+}

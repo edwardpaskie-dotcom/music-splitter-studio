@@ -1,0 +1,33 @@
+# Music Splitter Studio — Stage 1 backend dependencies
+# Install the torch stack FIRST and separately from the CPU wheel:
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch==2.11.0 torchaudio==2.11.1 torchvision==0.26.0
+# then: pip install -r requirements.txt
+# (Or run scripts/download_models.sh after install for the model files.)
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+audio-separator==0.36.0
+onnxruntime==1.22.0
+demucs==4.0.1
+librosa==0.11.0
+soundfile==0.13.1
+numpy==2.2.1
+# Stage 3 (Mimic): torchcrepe tiny for take pitch scoring (weights are
+# bundled in the pip package; no download). Basic Pitch was evaluated and
+# is NOT installed: it pins tensorflow<2.15.1, for which no Python 3.12
+# wheel exists — see README/TESTLOG. Detection uses librosa pyin instead.
+torchcrepe==0.0.24
+# Dev only: unit tests (backend/tests/).
+pytest==9.2.0
+# CPU builds (local version suffix +cpu): install from the PyTorch CPU index
+# FIRST — `pip install --index-url https://download.pytorch.org/whl/cpu
+# torch==2.11.0 torchaudio==2.11.1` — then this file. PyPI does not host
+# +cpu wheels, so a bare `pip install -r requirements.txt` on a fresh
+# machine would fail on these two lines; that is intentional. The +cpu pin
+# also stops pip from "upgrading" the CPU torch to a CUDA wheel from PyPI.
+torch==2.11.0+cpu
+torchaudio==2.11.1+cpu
+# audio-separator's MDX path imports torchvision; keep it version-matched.
+torchvision==0.26.0+cpu
+rq==1.15.1
+redis==5.2.1

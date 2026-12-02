@@ -1,0 +1,204 @@
+/* Mimic mode (Stage 3) — dark BandLab-style theme, same variables as App.css. */
+.mimic-panel {
+  padding: 4px 4px 24px;
+}
+.mimic-panel h2 { margin: 0 0 12px; }
+.mimic-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mimic-mock-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f5c542;
+  border: 1px solid #f5c542;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.mimic-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 8px 0 12px;
+}
+.mimic-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mimic-controls select {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 15px;
+  min-height: 44px;
+}
+.mimic-threshold { min-width: 220px; }
+.mimic-progress {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sound strip */
+.mimic-strip-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 8px;
+  margin-top: 12px;
+}
+.mimic-strip {
+  position: relative;
+  min-height: 60px;
+}
+.mimic-ruler {
+  position: relative;
+  height: 22px;
+  border-bottom: 1px solid var(--border);
+}
+.mimic-tick {
+  position: absolute;
+  top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  transform: translateX(2px);
+}
+.mimic-block {
+  position: absolute;
+  height: 30px;
+  min-height: 30px;
+  padding: 2px 6px;
+  font-size: 13px;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  background: var(--surface-2);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.mimic-block:hover { border-color: var(--accent-2); }
+.mimic-block.selected {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 1px;
+  background: rgba(124, 92, 255, 0.25);
+}
+.mimic-block.playing { background: rgba(77, 163, 255, 0.35); }
+.mimic-block.st-accepted { border-color: var(--ok); background: rgba(74, 222, 128, 0.15); }
+.mimic-block.st-skipped { opacity: 0.45; border-style: dashed; }
+.mimic-block.st-has-take { border-color: #f5c542; }
+.mimic-block-label { font-weight: 700; }
+.mimic-block-time { color: var(--muted); font-size: 11px; }
+.mimic-block-mark { margin-left: auto; font-weight: 700; }
+
+.mimic-nav {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.mimic-nav select {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  font-size: 15px;
+  min-height: 44px;
+  max-width: 320px;
+}
+
+/* Detail panel */
+.mimic-detail {
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 16px;
+}
+.mimic-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mimic-detail-head h3 { margin: 0; }
+.mimic-status {
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.mimic-status.st-accepted { color: var(--ok); border-color: var(--ok); }
+.mimic-status.st-skipped { color: var(--muted); }
+.mimic-status.st-has-take { color: #f5c542; border-color: #f5c542; }
+.mimic-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.mimic-take-audio { max-width: 260px; height: 44px; }
+
+.mimic-score { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.mimic-score-big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.mimic-score-num {
+  font-size: 40px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.mimic-breakdown {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Recorder (reuses the bm-* meter/count-in classes from BeatMaker.css, which
+ * is not loaded on the Mimic tab — so they are defined here too). */
+.mimic-recorder {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.mimic-rec-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mimic-rec-head h4 { margin: 0 0 8px; }
+.bm-rec-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bm-countin { font-weight: 700; font-size: 18px; }
+.bm-rec-dot { color: var(--danger); font-weight: 700; }
+.bm-meter {
+  height: 12px;
+  background: #0e1015;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin-top: 10px;
+  overflow: hidden;
+}
+.bm-meter-fill { height: 100%; width: 0; background: var(--ok); }

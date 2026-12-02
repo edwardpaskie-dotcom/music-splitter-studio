@@ -1,0 +1,79 @@
+# Music Splitter Studio — Stage 1
+# One command:  docker compose up --build
+# Then open http://localhost:8080
+#
+# Services: frontend (nginx, serves the React app, proxies /api/ -> api:8000),
+# api (FastAPI), worker (RQ worker on the "splits" queue), redis.
+# Uploads, jobs and downloaded models live in the mss-data volume (/data).
+#
+# If your network needs an egress proxy for model downloads, export
+# HTTP_PROXY / HTTPS_PROXY / NO_PROXY before running compose; they are
+# passed through to api and worker below.
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      DATA_DIR: /data
+      REDIS_URL: redis://redis:6379/0
+      HOST: 0.0.0.0
+      PORT: "8000"
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      http_proxy: ${HTTP_PROXY:-}
+      https_proxy: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+      no_proxy: ${NO_PROXY:-}
+    volumes:
+      - mss-data:/data
+    ports:
+      - "8000:8000"
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: ["python", "-m", "app.worker"]
+    environment:
+      DATA_DIR: /data
+      REDIS_URL: redis://redis:6379/0
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      http_proxy: ${HTTP_PROXY:-}
+      https_proxy: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+      no_proxy: ${NO_PROXY:-}
+    volumes:
+      - mss-data:/data
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
+volumes:
+  mss-data:
