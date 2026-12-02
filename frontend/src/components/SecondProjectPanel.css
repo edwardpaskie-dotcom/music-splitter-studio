@@ -1,0 +1,73 @@
+.second-project-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--hatch-widget-border, #444);
+  border-radius: 8px;
+}
+
+.second-project-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.second-project-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.second-project-head select {
+  padding: 5px 6px;
+  border: 1px solid var(--hatch-widget-border, #555);
+  border-radius: 6px;
+  background: var(--hatch-widget-surface, transparent);
+  color: var(--hatch-widget-text, inherit);
+  max-width: 220px;
+}
+
+.second-project-meta {
+  white-space: nowrap;
+}
+
+.second-project-tracks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.second-project-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--hatch-widget-text, inherit);
+  cursor: pointer;
+  text-align: left;
+}
+
+.second-project-track:hover {
+  background: var(--hatch-widget-surface-muted, rgba(255, 255, 255, 0.06));
+}
+
+.second-project-track.selected {
+  border-color: var(--hatch-widget-accent, #4f8cff);
+}
+
+.second-project-track-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}

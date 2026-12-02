@@ -1,0 +1,186 @@
+.library-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.library-panel h3 {
+  margin: 6px 0 4px;
+  font-size: 0.95rem;
+}
+
+.lib-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.lib-controls {
+  display: flex;
+  gap: 6px;
+}
+
+.lib-controls input[type='search'] {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--hatch-widget-border, #555);
+  border-radius: 6px;
+  background: var(--hatch-widget-surface, transparent);
+  color: var(--hatch-widget-text, inherit);
+}
+
+.lib-controls select,
+.lib-item-folder {
+  padding: 5px 6px;
+  border: 1px solid var(--hatch-widget-border, #555);
+  border-radius: 6px;
+  background: var(--hatch-widget-surface, transparent);
+  color: var(--hatch-widget-text, inherit);
+}
+
+.lib-folder {
+  margin-bottom: 8px;
+}
+
+.lib-folder-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+}
+
+.lib-folder-head input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--hatch-widget-border, #555);
+  border-radius: 6px;
+  background: var(--hatch-widget-surface, transparent);
+  color: var(--hatch-widget-text, inherit);
+}
+
+.lib-folder-name {
+  font-weight: 600;
+}
+
+.lib-folder-rename {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--hatch-widget-muted, #999);
+  padding: 2px 4px;
+  font-size: 0.85rem;
+}
+
+.lib-folder-rename:hover {
+  color: var(--hatch-widget-text, inherit);
+}
+
+.lib-item-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 8px;
+}
+
+.lib-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: default;
+}
+
+.lib-item:hover {
+  background: var(--hatch-widget-surface-muted, rgba(255, 255, 255, 0.06));
+}
+
+.lib-item.dragging {
+  opacity: 0.5;
+}
+
+.lib-item-grip {
+  cursor: grab;
+  color: var(--hatch-widget-muted, #999);
+  touch-action: none;
+  user-select: none;
+}
+
+.lib-item-grip:active {
+  cursor: grabbing;
+}
+
+.lib-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-item-meta {
+  white-space: nowrap;
+}
+
+.lib-item-folder {
+  max-width: 110px;
+}
+
+.lib-item-delete {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--hatch-widget-muted, #999);
+  padding: 2px 4px;
+}
+
+.lib-item-delete:hover {
+  color: #e5484d;
+}
+
+.lib-item-delete-confirm {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+
+.lib-item-delete-confirm button {
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--hatch-widget-border, #555);
+  background: var(--hatch-widget-surface, transparent);
+  color: var(--hatch-widget-text, inherit);
+  cursor: pointer;
+}
+
+.lib-new-folder {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.lib-new-folder input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--hatch-widget-border, #555);
+  border-radius: 6px;
+  background: var(--hatch-widget-surface, transparent);
+  color: var(--hatch-widget-text, inherit);
+}
+
+.lib-new-folder button {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--hatch-widget-border, #555);
+  background: var(--hatch-widget-surface, transparent);
+  color: var(--hatch-widget-text, inherit);
+  cursor: pointer;
+}
+
+.lib-jobs h3 {
+  margin-top: 10px;
+}
