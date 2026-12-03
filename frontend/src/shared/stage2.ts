@@ -64,7 +64,7 @@ export interface KitSample {
 // Library
 // ---------------------------------------------------------------------------
 
-export type LibraryKind = 'song' | 'stem' | 'track' | 'clip' | 'beat' | 'sample' | 'recording';
+export type LibraryKind = 'song' | 'stem' | 'track' | 'clip' | 'beat' | 'sample' | 'recording' | 'spotify';
 
 export interface LibraryFolder {
   id: string;
@@ -105,6 +105,9 @@ export interface LibraryItem {
   pattern?: BeatPattern;
   /** kind 'sample' — id into the kit sample list. */
   sampleId?: string;
+  /** kind 'spotify' — canonical Spotify track URL. Metadata-only reference:
+   * no audio blob, no playable URL; double-click opens it in Spotify. */
+  spotifyUrl?: string;
 }
 
 // ---------------------------------------------------------------------------

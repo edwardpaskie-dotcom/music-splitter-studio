@@ -10,3 +10,6 @@ data/*
 .DS_Store
 models/
 *.egg-info/
+
+# Dec 3 spike scratch (kept on disk, not part of the app)
+spike-browser/

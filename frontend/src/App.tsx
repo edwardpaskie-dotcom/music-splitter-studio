@@ -4,7 +4,7 @@ import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from 
 import type { DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable';
 import { checkHealth, fileError, getJob, listJobs, trackForStem, uploadFile } from './api';
-import type { Clip, Job, PersistedState, TrackSettings } from './api';
+import type { Clip, Job, PersistedState, StemInfo, TrackSettings } from './api';
 import { Engine, fetchAudioBuffer, renderMix } from './audioEngine';
 import TrackRow from './components/TrackRow';
 import TrackEditor from './components/TrackEditor';
@@ -12,9 +12,13 @@ import { LibraryPanel } from './components/LibraryPanel';
 import { SecondProjectPanel } from './components/SecondProjectPanel';
 import BeatMaker from './components/BeatMaker';
 import MimicPanel from './mimic/MimicPanel';
+import MusicAiPanel, { type MusicAiSplitResult } from './musicai/MusicAiPanel';
+import BrowserSplitPanel, { type BrowserSplitResult } from './browsersplit/BrowserSplitPanel';
+import AiExtrasPanel from './ai/AiExtrasPanel';
+import SpotifyPanel from './ai/SpotifyPanel';
 import { STARTER_KIT } from './beat/samples';
 import { patternDuration } from './beat/renderPattern';
-import { libraryStore, loadLibrary, saveLibrary, saveAudioBlob, deleteAudioBlob } from './library/store';
+import { libraryStore, loadLibrary, saveLibrary, saveAudioBlob, deleteAudioBlob, getAudioBlobUrl } from './library/store';
 import { snapToBeat, trackFromLibraryItem, clipFromLibraryItem } from './dnd/dropFactories';
 import { TrackDropZone, NewTrackDropZone } from './dnd/TrackDropZone';
 import type { BeatPattern, KitSample, LibraryFolder, LibraryItem } from './shared/stage2';
@@ -29,6 +33,12 @@ type Tab = (typeof TABS)[number];
 let clipCounter = 100;
 const nextClipId = () => `clip-${Date.now()}-${clipCounter++}`;
 const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+/** Jobs whose stems live in IndexedDB blobs (Music AI + browser splits)
+ * rather than on the server — their track URLs are blob: URLs that die
+ * on reload and must be re-resolved from the blobs. */
+const isBlobJobId = (jobId: string) =>
+  jobId.startsWith('musicai-') || jobId.startsWith('browser-');
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('Split a Song');
@@ -83,30 +93,57 @@ export default function App() {
 
   // ---- Load persisted state -------------------------------------------------
   useEffect(() => {
-    void get(STORE_KEY).then((saved: PersistedState | undefined) => {
+    // Load persisted state and the library together: Music AI stems live in
+    // IndexedDB blobs, and their track URLs are blob: URLs, which die on
+    // reload — so those URLs are re-resolved from the stored blobs BEFORE
+    // the tracks are first rendered (otherwise WaveSurfer tries to fetch
+    // the dead URLs and logs errors).
+    void (async () => {
+      const [saved, lib] = await Promise.all([
+        get(STORE_KEY).catch(() => undefined) as Promise<PersistedState | undefined>,
+        loadLibrary().catch(() => ({ items: [], folders: [...BUILTIN_FOLDERS] })),
+      ]);
+      setLibItems(lib.items);
+      setLibFolders(lib.folders);
+      libLoadedRef.current = true;
+      const latestBeat = [...lib.items]
+        .filter((i) => i.kind === 'beat' && i.pattern)
+        .sort((a, b) => b.createdAt - a.createdAt)[0];
+      if (latestBeat?.pattern) setSavedBeat(latestBeat.pattern);
       if (saved) {
+        let tracks = saved.tracks ?? [];
+        // Jobs whose stems live in IndexedDB blobs (Music AI + browser
+        // splits) have blob: URLs, which die on reload — re-resolve them
+        // from the stored blobs BEFORE the tracks are first rendered.
+        const dead = tracks.filter(
+          (t) => isBlobJobId(t.jobId) && t.url.startsWith('blob:'),
+        );
+        if (dead.length) {
+          tracks = await Promise.all(
+            tracks.map(async (t) => {
+              if (!isBlobJobId(t.jobId)) return t;
+              const item = lib.items.find(
+                (i) => i.id === `lib-stem-${t.jobId}-${t.stemName}` && i.blobId,
+              );
+              if (!item?.blobId) return t;
+              try {
+                const url = await getAudioBlobUrl(item.blobId);
+                return { ...t, url };
+              } catch {
+                return t;
+              }
+            }),
+          );
+        }
         setJobs(saved.jobs ?? []);
-        setTracks(saved.tracks ?? []);
+        setTracks(tracks);
         setSelectedJobId(saved.selectedJobId);
         setSelectedTrackId(saved.selectedTrackId);
         setAiExtras(saved.aiExtras ?? false);
         if (saved.tab && (TABS as readonly string[]).includes(saved.tab)) setTab(saved.tab as Tab);
       }
       hydratedRef.current = true;
-    }).catch(() => {
-      hydratedRef.current = true;
-    });
-    void loadLibrary().then(({ items, folders }) => {
-      setLibItems(items);
-      setLibFolders(folders);
-      libLoadedRef.current = true;
-      const latestBeat = [...items]
-        .filter((i) => i.kind === 'beat' && i.pattern)
-        .sort((a, b) => b.createdAt - a.createdAt)[0];
-      if (latestBeat?.pattern) setSavedBeat(latestBeat.pattern);
-    }).catch(() => {
-      libLoadedRef.current = true;
-    });
+    })();
     void get<BeatPattern>(BEAT_DRAFT_KEY).then((draft) => {
       if (draft) setBeatDraft(draft);
     }).catch(() => undefined);
@@ -299,6 +336,128 @@ export default function App() {
     },
     [startPolling],
   );
+
+  // ---- Music AI (bring-your-own-key) split ----------------------------------
+  // The panel downloads the stems; here they are saved to IndexedDB blobs
+  // (so they survive reload) and wired into the same job/track/library
+  // machinery as a server split. The backfill effect adds the song item;
+  // the stem items are created here with blobId so they are not recreated
+  // without one.
+  const handleMusicAiDone = useCallback(async (result: MusicAiSplitResult) => {
+    const jobId = `musicai-${result.musicAiJobId}`;
+    const stemInfos: StemInfo[] = [];
+    const libStemItems: LibraryItem[] = [];
+    for (const s of result.stems) {
+      const blobId = `blob-musicai-${jobId}-${s.name}`;
+      await saveAudioBlob(blobId, s.blob);
+      const url = await getAudioBlobUrl(blobId);
+      stemInfos.push({ name: s.name, model: 'music-ai', url, size_bytes: s.blob.size });
+      libStemItems.push({
+        id: `lib-stem-${jobId}-${s.name}`,
+        kind: 'stem',
+        name: s.name,
+        folderId: 'stems',
+        createdAt: Date.now(),
+        jobId,
+        stemName: s.name,
+        url,
+        blobId,
+        model: 'music-ai',
+        duration: result.duration,
+      });
+    }
+    const job: Job = {
+      job_id: jobId,
+      status: 'done',
+      stage: 'done',
+      progress: 100,
+      filename: result.filename,
+      duration: result.duration || null,
+      key: null,
+      bpm: null,
+      stems: stemInfos,
+      error: null,
+    };
+    setJobs((prev) => [job, ...prev.filter((j) => j.job_id !== jobId)]);
+    setLibItems((prev) => {
+      const ids = new Set(prev.map((i) => i.id));
+      const fresh = libStemItems.filter((m) => !ids.has(m.id));
+      return fresh.length ? [...prev, ...fresh] : prev;
+    });
+    setTracks((prev) => {
+      const existing = new Set(prev.filter((t) => t.jobId === jobId).map((t) => t.id));
+      const fresh = stemInfos
+        .filter((s) => !existing.has(`${jobId}:${s.name}`))
+        .map((s) => trackForStem(job, s));
+      return [...prev, ...fresh];
+    });
+    setSelectedJobId(jobId);
+    const first = stemInfos[0];
+    if (first) setSelectedTrackId(`${jobId}:${first.name}`);
+    setDropNote(`Music AI split done — ${stemInfos.length} stems in the timeline.`);
+  }, []);
+
+  // ---- Browser split (Track 1: in-browser MDX / RoFormer) --------------
+  // Same shape as handleMusicAiDone: the panel produces the stems; here
+  // they are saved to IndexedDB blobs and wired into the same job /
+  // track / library machinery as a server split. The job id carries the
+  // `browser-` prefix so the mount effect re-resolves its blob: URLs
+  // after a reload (see isBlobJobId).
+  const handleBrowserSplitDone = useCallback(async (result: BrowserSplitResult) => {
+    const jobId = result.browserJobId;
+    const stemInfos: StemInfo[] = [];
+    const libStemItems: LibraryItem[] = [];
+    for (const s of result.stems) {
+      const blobId = `blob-browser-${jobId}-${s.name}`;
+      await saveAudioBlob(blobId, s.blob);
+      const url = await getAudioBlobUrl(blobId);
+      stemInfos.push({ name: s.name, model: s.model, url, size_bytes: s.blob.size });
+      libStemItems.push({
+        id: `lib-stem-${jobId}-${s.name}`,
+        kind: 'stem',
+        name: s.name,
+        folderId: 'stems',
+        createdAt: Date.now(),
+        jobId,
+        stemName: s.name,
+        url,
+        blobId,
+        model: s.model,
+        duration: result.duration,
+      });
+    }
+    const job: Job = {
+      job_id: jobId,
+      status: 'done',
+      stage: 'done',
+      progress: 100,
+      filename: result.filename,
+      duration: result.duration || null,
+      key: null,
+      bpm: null,
+      stems: stemInfos,
+      error: null,
+    };
+    setJobs((prev) => [job, ...prev.filter((j) => j.job_id !== jobId)]);
+    setLibItems((prev) => {
+      const ids = new Set(prev.map((i) => i.id));
+      const fresh = libStemItems.filter((m) => !ids.has(m.id));
+      return fresh.length ? [...prev, ...fresh] : prev;
+    });
+    setTracks((prev) => {
+      const existing = new Set(prev.filter((t) => t.jobId === jobId).map((t) => t.id));
+      const fresh = stemInfos
+        .filter((s) => !existing.has(`${jobId}:${s.name}`))
+        .map((s) => trackForStem(job, s));
+      return [...prev, ...fresh];
+    });
+    setSelectedJobId(jobId);
+    const first = stemInfos[0];
+    if (first) setSelectedTrackId(`${jobId}:${first.name}`);
+    setDropNote(
+      `Browser split done — ${stemInfos.length} stem${stemInfos.length === 1 ? '' : 's'} in the timeline (guitar/piano not separated in-browser).`,
+    );
+  }, []);
 
   // Resume polling for any job still running after reload.
   useEffect(() => {
@@ -502,6 +661,10 @@ export default function App() {
 
   // ---- Open a library item in the timeline ------------------------------------
   const openLibraryItem = useCallback(async (item: LibraryItem) => {
+    if (item.kind === 'spotify' && item.spotifyUrl) {
+      window.open(item.spotifyUrl, '_blank', 'noopener');
+      return;
+    }
     if (item.kind === 'song' && item.jobId) {
       setSelectedJobId(item.jobId);
       setTab('Split a Song');
@@ -696,13 +859,22 @@ export default function App() {
     }
   };
 
+  // The AI toggle is real in Stage 4: the panel (AiExtrasPanel) is mounted
+  // only while it is on, so nothing external can happen while it is off —
+  // no key is read, no fetch is made, no audio is sent anywhere. Before
+  // Stage 4 this was a placeholder that only showed a note.
   const toggleAi = () => {
-    const next = !aiExtras;
-    setAiExtras(next);
-    if (next) {
-      setExportNote('AI extras are ON, but Stage 2 has no external AI service — nothing is sent anywhere.');
-    }
+    setAiExtras(!aiExtras);
   };
+
+  // Spotify reference items are metadata-only (no audio): double-click
+  // opens the track in Spotify instead of adding a timeline track.
+  const handleSaveSpotifyReference = useCallback((item: LibraryItem) => {
+    setLibItems((prev) =>
+      prev.some((i) => i.id === item.id) ? prev : [item, ...prev],
+    );
+    setDropNote(`Saved “${item.name}” to the library (Songs) — reference only, no audio stored.`);
+  }, []);
 
   // ---- Shared timeline render ---------------------------------------------------
   const renderTimeline = () => (
@@ -769,7 +941,7 @@ export default function App() {
             </button>
           ))}
         </nav>
-        <label className="ai-toggle" title="When off, nothing is sent anywhere. Stage 2 has no external AI service.">
+        <label className="ai-toggle" title="When off, nothing is sent anywhere. When on, the AI extras panel appears — Gemini only ever receives the selected song's metadata, never audio.">
           <input type="checkbox" checked={aiExtras} onChange={toggleAi} />
           AI extras: {aiExtras ? 'On' : 'Off'}
         </label>
@@ -868,7 +1040,14 @@ export default function App() {
                 />
               </div>
             ) : (
-              renderTimeline()
+              <>
+                <MusicAiPanel onJobDone={handleMusicAiDone} />
+                {/* ---- Track 1: in-browser split (MDX vocals + RoFormer) ---- */}
+                <BrowserSplitPanel onJobDone={handleBrowserSplitDone} />
+                {aiExtras && <AiExtrasPanel job={selectedJob} />}
+                <SpotifyPanel onSaveReference={handleSaveSpotifyReference} />
+                {renderTimeline()}
+              </>
             )}
           </main>
         </div>

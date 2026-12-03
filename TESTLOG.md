@@ -569,3 +569,427 @@ capped at the first 120 s (`truncated` flag).
 - RQ + Redis path and `docker compose up` (no Docker/Redis on this box).
 - Only one vite dev server can run per project dir (`vite:command-lock`);
   the mock run needed the :5173 server stopped first.
+
+---
+
+# TESTLOG — Music AI (Moises) BYOK split (Dec 3, 2026)
+
+Environment: same dev box. No real Music AI API key exists — everything
+below is verified against the official docs + a mocked API. A live pass
+with a real key is still needed (see "NOT verified").
+
+## API contract (verified against music.ai docs, Dec 3 2026)
+
+- Base `https://api.music.ai/v1`; auth is the **raw** API key in the
+  `Authorization` header (the auth doc's curl shows
+  `Authorization: your-api-key-here` — NOT `Bearer `).
+- `GET /application` -> `{id, name}` (key validation only; NO
+  balance/usage endpoint exists in the API reference).
+- `GET /workflow?size=100` -> `{workflows: [{id, name, slug, description,
+  createdAt, updatedAt}]}` — the auth-gated discovery mechanism for the
+  `music-ai/` template workflows. No template slug for musical stems is
+  published in the docs, the SDKs (only `music-ai/generate-chords`,
+  `music-ai/isolate-drums`, `music-ai/stems-vocals-accompaniment` appear
+  as examples), or the marketing pages — so the app discovers the list
+  with the user's own key and auto-selects a slug/name matching
+  stem/separation, with an editable slug field as fallback.
+- `GET /upload` -> `{uploadUrl, downloadUrl}`; `PUT` file bytes to
+  `uploadUrl` with `Content-Type` = the file's MIME type (no auth header
+  — signed GCS URL); `POST /job {name, workflow, params: {inputUrl}}` ->
+  `{id}`; poll `GET /job/:id` until `SUCCEEDED`/`FAILED`
+  (`QUEUED|STARTED|SUCCEEDED|FAILED`; `result: {<stem>: <url>}`;
+  `error: {code, title, message}` — documented codes BAD_INPUT, TIMEOUT,
+  INTERNAL_ERROR; no out-of-credits code is documented, so the app treats
+  HTTP 402/403 as the credits case).
+- Pricing (music.ai/pricing, Dec 3 2026): each musical stem $0.07/min;
+  Pay as you go $0 to start, 2 concurrent jobs, 48h storage;
+  Professional $25/mo incl. $25 credit, 10 concurrent jobs.
+- **Bundle question — answered NO:** the "Clean up stems" module
+  ($0.07/min, vocals+bass+drums+guitars+keys) does NOT output 5 stems
+  from a mix — it is a cleanup pass for already-separated stems (per an
+  independent review + the module's own framing). There is no $0.42/song
+  bundle. Honest cost: 6 stems x $0.07/min = $0.42/min of audio
+  ($1.26 per 3-min song). Whether the all-in-one Musical Stems module
+  bills once or per output stem is not stated on the pricing page; the
+  app's estimate uses per-stem billing (conservative) and says so.
+- Stem mapping: Musical Stems module outputs vocals, bass, drums,
+  guitars, keys, piano, strings, wind, other; the app imports vocals,
+  drums, bass, guitar (from `guitars`), piano, other. Keys/strings/wind
+  are returned but not imported in this version. Note the module DOES
+  separate strings and wind out of "other", which the built-in splitter
+  cannot.
+
+## What was built
+
+Files: `frontend/src/musicai/api.ts` (REST client), `keyStore.ts`
+(sessionStorage default, opt-in localStorage, Forget wipes both),
+`stems.ts` (pure mapping + cost estimate), `MusicAiPanel.tsx` +
+`MusicAiPanel.css` (key field, Connect/Forget, workflow select + editable
+slug, file picker, cost estimate, progress + cancel, out-of-credits
+message with pricing link), `helpers.test.ts` (vitest).
+`App.tsx`: panel rendered at the top of the Split tab; `handleMusicAiDone`
+saves stem blobs to IndexedDB (`blob-musicai-<jobId>-<stem>`), builds a
+local `Job` (`musicai-<musicAiJobId>`, model `music-ai`), tracks via the
+existing `trackForStem`, and library stem items with `blobId`; the mount
+effect now loads persisted state + library together and re-resolves
+Music AI track URLs from the blobs BEFORE first render (an earlier
+post-mount rehydration attempt let WaveSurfer fetch dead blob: URLs and
+log 12 ERR_FILE_NOT_FOUND errors — fixed by the restructure; the errors
+are gone in the final run). Server split path untouched.
+
+## Tests
+
+- `npm test` (vitest): **25/25 PASS** — 12 Mimic (unchanged) + 13 new
+  Music AI helpers (stem mapping incl. guitars->guitar, extras ignored,
+  missing-stem reporting, $1.26/3-min cost, workflow auto-pick).
+- `npm run build`: zero errors (only the pre-existing >500 kB chunk
+  warning). `npm run lint`: 0 errors; 10 warnings, one new
+  (set-state-in-effect in the panel's mount auto-connect — same class
+  already used in App.tsx/MimicPanel).
+- Headless-browser test (`/tmp/mss-musicai/musicai.mjs`, Playwright +
+  chromium headless shell, Music AI fully mocked, real backend :8000):
+  **24/24 PASS** — panel renders; split disabled pre-key; connect shows
+  "Connected as Test App"; key in sessionStorage only by default;
+  workflow auto-selected to `music-ai/musical-stems` from a 3-workflow
+  list; remember-on writes localStorage too; Forget wipes both storages
+  and the input; cost estimate "about $0.03" for the 4 s clip; mocked
+  split completes to Done (polled QUEUED->STARTED->SUCCEEDED); job POST
+  used the discovered slug + signed download URL; every Music AI call
+  sent the raw key (no `Bearer` prefix); no key sent to the app backend;
+  imported job duration is the measured 4.0 s; all 6 stems in the
+  timeline and the library; stems survive a page reload (persisted state
+  + blob rehydration, zero console errors); 402 -> "Out of credits" with
+  a link to music.ai/pricing; 401 -> invalid-key message and split stays
+  disabled; server-split regression: the 4 s clip still reaches Done via
+  the built-in path.
+- First run: 22/23 — the cost-estimate check read the file info before
+  `decodeAudioData` finished (test timing, not an app bug; fixed by
+  waiting for the estimate text) and the reload showed the 12 dead-blob
+  console errors (real app wart; fixed by the load restructure above).
+
+## NOT verified (honest gaps)
+
+- No live call to Music AI has ever been made (no key). Unverified with
+  a real key: the workflow slug discovery returns, the signed-URL PUT
+  from a browser, stem downloads from cdn.music.ai (CORS there is
+  unverified — the earlier research verified CORS only on api.music.ai),
+  the real per-song charge, and the exact 402/out-of-credits behaviour.
+  The first real split needs a key from the Music AI dashboard (Pay as
+  you go, $0 to start).
+- Microphone recording still untested headlessly (pre-existing gap).
+- RQ + Redis path and `docker compose up` still never run (pre-existing).
+
+## Track 1 — Split in browser (Dec 3, 2026)
+
+Branch `track1-browser-split` (from master 10104fa). Headless Chromium
+(chromium-1254) + SwiftShader WebGPU; no real GPU. Full environment
+notes in `frontend/src/browsersplit/probes/README.md`.
+
+### What was built
+
+- `frontend/src/browsersplit/`: `splitWorker.ts` (module Web Worker,
+  onnxruntime-web 1.22.0), `mdx.ts` (Kim_Vocal_2 pipeline ported from
+  the spike), `roformer.ts` (shared MelBand + BS-RoFormer host pipeline),
+  `dsp.ts`/`fft.ts` (STFT/iSTFT, kissfft-js), `modelCache.ts` (Cache API
+  + SHA-256), `capability.ts`, `wav.ts`, `BrowserSplitPanel.tsx`.
+  App.tsx: 5 minimal hunks (import, `isBlobJobId`, dead-blob re-resolve
+  generalised to `browser-` jobs, `handleBrowserSplitDone`, panel
+  render). `vite.config.ts`: COOP/COEP headers + ort-wasm plugin (copies
+  the 4 ORT wasm files to `public/ort/`, gitignored) + dev middleware
+  serving `/ort/*` raw (see the two bugs below).
+- `frontend/src/browsersplit/probes/`: headless probes
+  (`run-probe.mjs melband | bsroformer | load | workertest`) and
+  `frontend/src/browsersplit/tests/browser-split.mjs` (Playwright e2e).
+
+### Model serving (verified Dec 3, 2026)
+
+- Kim_Vocal_2 fetched at runtime from
+  `https://huggingface.co/aaatmy/uvr-mdx-net-onnx/resolve/main/Kim_Vocal_2.onnx`
+  (SHA-256 `ce74ef3b…cde9c8b`, 66,759,214 bytes). curl: final CDN response
+  carries `access-control-allow-origin: *`. Cloudflare Pages caps a
+  single asset at 25 MiB (verified against
+  developers.cloudflare.com/pages/platform/limits/), so the model is NOT
+  bundled; it is cached in the Cache API + checksum-verified. Never
+  committed to git.
+
+### MelBand verdict: NOT shipped (official prebuilt does not load in ORT Web)
+
+- musetric student
+  (`huggingface.co/musetric/mel-band-roformer-duality-student-onnx`,
+  Apache-2.0; graph 5,539,495 B SHA-256 `0198c50e…a594`, data
+  213,244,940 B SHA-256 `d7bea7fa…c335b`; opset 23 / IR 10, fp16 weights,
+  T=1100): session creation fails in ORT Web 1.22.0, 1.23.2 and 1.31.1,
+  WebGPU and WASM, with `Failed to load external data file
+  "duality_student_core_t1100.onnx.data", error: Module.MountedFiles is
+  not available` — the `.data` file is never fetched. Python ORT 1.23.2
+  loads the same files fine (native FS), so it is Web-specific.
+  Down-converting to opset 22 is impossible: the graph uses
+  `RMSNormalization` (140 nodes), introduced in opset 23.
+- Single-file repack (weights inlined, 218,748,727 bytes, verified zero
+  external tensors anywhere): loaded ONCE in ORT Web 1.22 WASM (12.4 s),
+  then failed consistently on 1.22 and 1.31.1 (1.5–2.8 s) with `failed
+  to load external data file: /models/duality_student_core_t1100_single.onnx`.
+  Control: the opset-17 teacher export (861 MB) loads in ORT Web 1.22
+  WASM, and Kim_Vocal_2 loads — so the failure is specific to this
+  export/size, not RoFormer graphs generally. `ENGINE_FLAGS.melband`
+  stays false; the worker path is implemented behind the flag.
+
+### BS-RoFormer verdict: NOT shipped (session creates, run fails)
+
+- `silverdaw/bs-roformer-rhythm-onnx` (MIT; single fp16 graph,
+  269,457,840 bytes, opset 17; inputs `spec_real`/`spec_imag` float32
+  `[1,2,1025,801]`; outputs `[1,4,2,1025,801]`; stem order
+  drums/bass/other/vocals; 8 s window). Session creation: WebGPU 12.1 s,
+  WASM 10.8 s (ORT Web 1.22, headless Chromium). Run failures: WebGPU
+  and WebGPU+WASM — `Concat` pipeline: `The number of storage buffers
+  (63) in the Compute stage exceeds the maximum per-stage limit (8)`
+  (SwiftShader limit; real-GPU behaviour unverified). Pure WASM (4
+  threads): bare C++ number after ~10–15 s of compute, no ORT log
+  output. Same window natively in Python ORT 1.22 gets OOM-killed on
+  this box — memory is the likeliest cause but not proven from the
+  browser's silent failure. `ENGINE_FLAGS.bsroformer` stays false.
+
+### Guitar/piano decision
+
+No in-browser source exists — NOT faked. The panel returns vocals only
+(and says so); guitar/piano stay server/API-only. They are not folded
+into "other".
+
+### Tests
+
+- Vitest: **42/42 pass** (3 files) on this branch — musicai 13, Mimic
+  12, browsersplit 17 new — including 17 new browser-split tests
+  (STFT/iSTFT round trip corr > 0.999, MDX chunk counts,
+  assemble/split round trip, identity-runner reconstruction corr > 0.99,
+  cancellation, RoFormer packing/windows, capability cases, WAV header,
+  SHA-256 vector).
+- `npm run build`: passes (tsc + vite; pre-existing >500 kB chunk
+  warning only). `npm run lint`: **0 errors, 11 warnings** (all
+  pre-existing, none in browsersplit files).
+- Headless Playwright e2e (`browser-split.mjs`, real backend :8000 +
+  Vite dev :5173, HF model URL routed to the local spike copy):
+  **17/17 checks pass** — panel renders, capability not blocked,
+  cross-origin isolated, split disabled pre-file, phone profile
+  steer-away + disabled split, progress + cancel (no stem left), full
+  4 s browser split finishes (**89 s wall**), Done names 1 stem, vocals
+  blob in IndexedDB, **browser vocals vs server vocals.wav corr L=0.9955
+  R=0.9957** (> 0.99; spike measured 0.9976, the 16-bit quantization
+  floor), vocals in timeline + library, server-split regression reaches
+  Done, zero page/console errors.
+- Nested-worker repro (`workertest` probe): a module worker creates the
+  Kim_Vocal_2 session from bytes with 4 threads in 3.1 s on the plain
+  static server — module workers + pthreads work; the Vite-dev hang
+  below was Vite-specific, not a worker limitation.
+
+### Two real bugs found by the e2e (both fixed, both in this branch)
+
+1. Vite dev returns HTTP 500 for `/ort/*.mjs?import` ("should not be
+   imported from source code") — every browser split failed with `no
+   available backend found ... Failed to fetch dynamically imported
+   module`. Fixed: the Vite plugin now serves `/ort/*` straight from
+   disk in dev (query string ignored).
+2. Chrome blocks the Emscripten pthread module workers with
+   `net::ERR_BLOCKED_BY_RESPONSE` unless the `/ort/` responses carry
+   `Cross-Origin-Embedder-Policy: require-corp` themselves — a dynamic
+   `import()` of the same URL works, only the worker load needs it.
+   Session creation hung silently for 600 s before this was found.
+   Fixed in the same dev middleware. Production (static `dist/ort/`)
+   needs neither workaround.
+3. Harness bug (test-only, also fixed): the cancel check did a bare
+   `indexedDB.open('mss-audio-blobs')`, which CREATES the database empty
+   (v1, no stores); idb-keyval then cannot create the `blobs` store, so
+   every later `saveAudioBlob` threw NotFoundError and the split failed
+   after chunk 1 with `One of the specified object stores was not
+   found.` The harness now checks existence with
+   `indexedDB.databases()` and only opens when the DB exists. The app
+   itself was never the problem — but note the footgun: anything that
+   opens that DB name directly before the app saves a blob will poison
+   it the same way.
+
+### NOT verified (honest gaps)
+
+- No real-GPU run of any browser model; MelBand WebGPU and BS-RoFormer
+  on a real GPU unverified (all SwiftShader). A 3-minute song's browser
+  time on a real laptop is estimated from ~31× real-time, not measured.
+- No real phone tested (phone behaviour is by capability detection
+  only). The Hugging Face mirror is a community copy, not an official
+  UVR host.
+
+## Stage 4 — AI extras (Gemini BYOK) + Spotify (Dec 3, 2026, track2-stage4)
+
+### What the AI toggle actually was before this change
+
+It existed, but it was a placeholder — not missing, not a real feature.
+`App.tsx` held `aiExtras` state (default `false`, persisted in
+idb-keyval), a top-right checkbox labelled "AI extras: On/Off" with the
+title "When off, nothing is sent anywhere. Stage 2 has no external AI
+service.", and `toggleAi` only flipped the state and, when turning on,
+set the note "AI extras are ON, but Stage 2 has no external AI service
+— nothing is sent anywhere." No panel, no service, no network. There
+were zero Spotify/Gemini mentions anywhere in the code or docs, and no
+`aiToggle`/`aiEnabled` identifiers (the state is `aiExtras`/
+`setAiExtras`). This track made the toggle real: the AI panel is
+mounted only while it is on, so nothing external can happen while it
+is off — no key is read, no fetch is made, no audio is sent anywhere.
+
+### Browser-direct verification (live, Dec 3, 2026 — no key needed)
+
+- **Gemini**: CORS preflight (OPTIONS, origin http://localhost:5173) to
+  `generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`
+  returns `Access-Control-Allow-Origin: http://localhost:5173` and
+  `Access-Control-Allow-Headers: content-type,x-goog-api-key`. A POST
+  with a fake key returns HTTP 400 "API key not valid" WITH the CORS
+  header, so the browser can read the error. Raw fetch with the
+  `x-goog-api-key` header works; the OpenAI-compatible endpoint
+  (/v1beta/openai/...) does NOT (preflight lacks CORS headers), and the
+  JS SDK adds headers that break the preflight on some endpoints.
+- **Model**: `gemini-3.8-flash` is the current Flash model (Google's Nov
+  2, 2026 release notes: `gemini-2.5-flash` deprecated Dec 1, 2026 and
+  auto-routes to `gemini-3.5-flash-lite`). No `temperature`/`top_p`/
+  `top_k` are sent — deprecated/ignored on 3.x models.
+- **Spotify oEmbed**: `GET https://open.spotify.com/oembed?url=<track>`
+  returns 200 with `Access-Control-Allow-Origin: *` (verified live with
+  track 4uLU6hMCjMI75M1A2tKUQC — "Never Gonna Give You Up", title +
+  thumbnail + iframe_url). No auth, no login.
+
+### What was built
+
+Files: `frontend/src/ai/gemini.ts` (REST client: `validateKey` via GET
+model resource, `generateText` via POST :generateContent, error kinds
+invalid-key/quota/blocked/network/api), `keyStore.ts` (same pattern as
+Music AI: sessionStorage default, opt-in localStorage, Forget wipes
+both; separate storage keys so the two providers can never be
+confused), `prompts.ts` (pure prompt builders), `AiExtrasPanel.tsx` +
+`.css` (key field, Connect/Forget, Describe + Mix suggestions),
+`spotify.ts` (URL parsing + oEmbed client, pure + mocked-fetch),
+`SpotifyPanel.tsx` + `.css` (paste link, title/art, embed iframe,
+Open in Spotify, save-to-library), `helpers.test.ts` (vitest).
+`App.tsx`: toggle now mounts/unmounts the panel (stale "Stage 2 has
+no external AI service" note removed); Spotify panel on the Split tab;
+`openLibraryItem` opens `spotify` items in a new tab. `shared/stage2.ts`:
+new `LibraryKind 'spotify'` + `spotifyUrl` field (metadata-only
+reference, no audio). `LibraryPanel.tsx`: honest tooltip for Spotify
+items. Stages 1–3, the server split and the Music AI path untouched
+(their files were not modified).
+
+The extras are TEXT ONLY: Gemini receives the selected song's metadata
+(filename, duration, detected key, BPM, stem names) — never audio.
+Two extras shipped: song description/analysis (mood/genre/instruments)
+and mix suggestions. CUT on purpose, stated in the UI and README:
+lyrics transcription (needs audio bytes sent to Google; inline-data
+caps at ~1 MB, Files API is a second larger flow) and chord analysis
+(without audio Gemini would guess chords from a key name; the app
+already detects key locally). No Spotify Web API search/login flow:
+oEmbed covers paste-a-link with no account, token or scope, so a login
+flow would add risk for nothing.
+
+Spotify panel is NOT behind the AI toggle: it needs no key and sends no
+audio. It makes exactly one request — to Spotify's public oEmbed
+endpoint — and only after the visitor pastes a link and clicks "Look
+up". The oEmbed response has no artist name, so the UI shows title +
+art only (the embedded player shows the artist). The embed player
+streams from Spotify; the app downloads nothing.
+
+### Tests
+
+- `npm test` (vitest): **46/46 PASS** — 12 Mimic + 13 Music AI
+  (unchanged) + 21 new Stage 4 (prompt builders incl. the no-audio
+  assertion, Gemini response parsing + error classification, Spotify
+  URL parsing, oEmbed mapping, keyStore session/remember/forget).
+- `npm run build`: at first check `tsc -b` failed ONLY on the parallel
+  track's untracked `frontend/src/browsersplit/mdx.ts` (unused
+  `MDX_OVERLAP`; not this track's file, not touched) — with that
+  directory excluded, `tsc` was clean for this branch and `npx vite
+  build` succeeded (only the pre-existing >500 kB chunk warning). The
+  parallel track fixed their file during this run, so the final
+  `npm run build` passes clean (`tsc -b --force`, exit 0). `npm run
+  lint`: 0 errors; 13 warnings, one new (set-state-in-effect in the
+  panel's mount auto-connect — same class as the pre-existing
+  MusicAiPanel one).
+- Full `npm test` at the end: **63 passed** across 4 files — 46 from
+  this branch (12 Mimic + 13 Music AI + 21 Stage 4) plus 17 from the
+  parallel track's untracked `browsersplit/helpers.test.ts`.
+- Headless-browser test (`/tmp/mss-stage4/stage4.mjs`, Playwright +
+  chromium headless shell, Gemini + Spotify fully mocked, Vite dev
+  server; run with `node /tmp/mss-stage4/stage4.mjs`): **43/43 PASS**
+  — toggle OFF by default, panel absent, zero external requests on
+  load and on toggle-on alone; extras disabled with no song; Connect
+  shows "Gemini 3.8 Flash", key in sessionStorage only, validate is a
+  GET (no generation), key sent as `x-goog-api-key` (no Authorization);
+  seeded finished song shows metadata; Describe + Mix run against the
+  mock (request body asserted metadata-only, no audio/base64);
+  remember-on writes localStorage too and auto-connects after reload
+  from localStorage alone (session key dropped first); Forget wipes
+  both storages and clears the input; 400 invalid key shows the
+  rejected message and extras stay disabled; bad Spotify link errors
+  with no request; good link shows title/art/iframe/Open-in-Spotify
+  with exactly one oEmbed request; save-to-library adds a "Spotify"
+  library entry (reference only); toggle-off removes the panel; audit:
+  every external request went only to Gemini/Spotify and the key never
+  appears in a request URL. First run: 41/43 — the remember-on check
+  failed because Forget resets the remember checkbox (test-script bug,
+  not an app bug; fixed by re-checking it) and the final console-error
+  check tripped on the browser's own "Failed to load resource: 400"
+  line for the deliberately mocked invalid-key response (expected;
+  filtered with a comment).
+- Server-split regression (real backend :8000, same 4 s clip as the
+  Music AI track): upload → Done, 6 stems, key C major, 117.5 BPM.
+  Backend untouched by this track; stopped afterwards.
+- Note: the dev server these tests ran against had the parallel
+  in-browser-split track's in-flight `vite.config.ts` (COOP/COEP
+  headers) active; the mocked oEmbed fetch and iframe still passed
+  under those headers.
+
+### NOT verified (honest gaps)
+
+- No live call to Gemini has ever been made (no key). Unverified with
+  a real key: the GET-model validation, a real generateContent answer,
+  the real per-token charge on the visitor's Google account, and the
+  exact 429/quota behaviour. A real key from Google AI Studio (free
+  tier) is needed for the first live extra.
+- No live Spotify oEmbed call from the app itself — the endpoint was
+  verified live with curl (200, CORS `*`), but the in-app lookup ran
+  against the mock only. The embed iframe's real playback was not
+  tested (the test stubs the frame); Spotify serves it, the app only
+  points at it.
+- Microphone recording still untested headlessly (pre-existing gap).
+- RQ + Redis path and `docker compose up` still never run (pre-existing).
+
+## Merge verification — all three tracks on master (Dec 3, 2026, coordinator)
+
+Branches `track3-deploy` (225f7c9), `track2-stage4` (1b1c72c) and
+`track1-browser-split` (e0645c9) merged into master (merge commits
+334a7e9, 45071c7, 95dd888). Conflicts in `App.tsx` (both tracks mount
+panels in the Split tab), `vite.config.ts` (Track 1's ORT plugin +
+preview headers vs Track 3's preview headers), `README.md` and
+`TESTLOG.md` (both tracks added sections at the same spot) were
+resolved by keeping both sides; `vite.config.ts` now uses one shared
+headers object with CORP `same-origin` to match `public/_headers`
+exactly (the `/ort/` dev middleware still sets CORP `cross-origin`
+on the WASM files, as Track 1 tested).
+
+- `npm test` on merged master: **63/63 pass** (12 Mimic + 13 Music AI
+  + 21 Stage 4 + 17 browser-split).
+- `npm run build`: clean (pre-existing chunk-size warning only; main
+  JS 698 kB / 197 kB gzip).
+- `npm run lint`: 0 errors, 11 warnings (pre-existing class).
+- Production preview smoke (`/tmp/mss-merge-smoke.mjs`, headless
+  Chromium): **10/10 pass** — crossOriginIsolated true,
+  SharedArrayBuffer available, all panels present (browser split, AI
+  extras, Spotify, Music AI, Beat Maker, Mimic), zero console/page
+  errors. Preview headers verified by curl (`/` and
+  `/ort/ort-wasm-simd-threaded.wasm`, both 200 with COOP/COEP/CORP).
+- Track 1 e2e re-run on merged master
+  (`frontend/src/browsersplit/tests/browser-split.mjs`): **17/17
+  pass** — 4 s browser split in 98 s wall, browser vocals vs server
+  vocals corr L=0.9955 R=0.9957, server-split regression Done, zero
+  page/console errors.
+- No key material anywhere in the merged tree (grep over source);
+  `frontend/public/ort/` (generated WASM, gitignored) was not
+  committed.
+- Incident: the first merge commit briefly contained the untracked
+  `spike-browser/` scratch dir (49 files — the coordinator's
+  `git add -A` swept it in). Fixed by amending the merge commit
+  (95dd888, parents unchanged) to remove it, and `spike-browser/` is
+  now in the root `.gitignore`. The spike files stay on disk,
+  untracked. No model files or node_modules were ever committed.

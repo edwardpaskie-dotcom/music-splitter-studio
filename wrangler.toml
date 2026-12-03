@@ -1,0 +1,16 @@
+# Music Splitter Studio — Cloudflare Pages configuration.
+#
+# This file is the source of truth for the Pages project (name + build
+# output directory). Pages' wrangler.toml support accepts ONLY these
+# fields — do NOT add a [build] table here: Pages rejects it outright
+# (build command / root directory live in the dashboard, see DEPLOY.md).
+#
+# Deploy with Wrangler (after `npx wrangler login`):
+#   cd frontend && npm run build
+#   npx wrangler pages deploy dist --project-name=music-splitter-studio
+#
+# Or connect the Git repo in the Cloudflare dashboard (see DEPLOY.md).
+
+name = "music-splitter-studio"
+compatibility_date = "2026-12-02"
+pages_build_output_dir = "./frontend/dist"

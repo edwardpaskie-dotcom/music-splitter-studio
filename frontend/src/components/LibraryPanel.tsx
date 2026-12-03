@@ -52,7 +52,11 @@ function LibraryItemRow({
       style={style}
       className={`lib-item${isDragging ? ' dragging' : ''}`}
       onDoubleClick={() => onOpenItem(item)}
-      title="Double-click to open in the timeline · drag onto a track"
+      title={
+        item.kind === 'spotify'
+          ? 'Double-click to open in Spotify · reference only, no audio stored'
+          : 'Double-click to open in the timeline · drag onto a track'
+      }
     >
       <span className="lib-item-grip" {...listeners} {...attributes} title="Drag">
         ⋮⋮

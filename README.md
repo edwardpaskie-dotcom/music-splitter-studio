@@ -6,7 +6,10 @@ track editor. **Stage 2 is complete**: library, drag and drop, and Beat Maker.
 **Stage 3 is complete**: Mimic mode — per-sound detection,
 take scoring, auto-tune, and voice-only rebuild, with the full Mimic
 frontend tab (sound blocks, click-to-hear, mic recording, scoring with
-adjustable threshold, progress, rebuild export).
+adjustable threshold, progress, rebuild export). **Stage 4 is complete**: AI extras
+(Gemini, bring-your-own-key, metadata-only — no audio ever sent) behind the AI toggle,
+plus a Spotify track lookup (oEmbed metadata + embedded player, no login, no audio
+downloaded).
 
 ## Quick start (Docker — one command)
 
@@ -212,6 +215,193 @@ Fallbacks are explicit, never silent: if a model download or inference
 fails, the job record's `warnings` list says what happened and which model
 actually produced each stem.
 
+## Split with Music AI (your key) — best-quality split, bring your own key
+
+The Split tab also offers **Split with Music AI (your key)**: the same 6
+stems, produced by Music AI's (Moises') stem-separation models on their
+servers, using a key the visitor pastes into the site. No server of ours
+is involved and no key ever enters the repo or the build.
+
+- **Key storage (browser only):** sessionStorage by default (gone when the
+  tab closes); opt-in "remember on this device" also writes localStorage.
+  "Forget key" wipes both. The key is sent only to `https://api.music.ai`
+  (and the file goes to the signed upload URL Music AI returns).
+- **Flow (all direct from the browser, no relay):** `GET /v1/application`
+  validates the key; `GET /v1/workflow` lists the workflows visible to
+  that key and the stem-separation one is auto-selected (the slug is
+  editable); `GET /v1/upload` → `PUT` the file to the signed URL →
+  `POST /v1/job` with the download URL → poll `GET /v1/job/:id` until
+  `SUCCEEDED` → download the 6 stems → they land in the timeline and the
+  library exactly like a server split (stems are saved to IndexedDB blobs,
+  so they survive reload; track URLs are re-resolved from the blobs on
+  load). Auth is the raw key in the `Authorization` header (per Music AI's
+  docs — not `Bearer `).
+- **Stem mapping:** Music AI's Musical Stems module returns vocals, bass,
+  drums, guitars, keys, piano, strings, wind, other. The app imports
+  vocals, drums, bass, guitar (from `guitars`), piano, other. Keys,
+  strings and wind are returned but not imported in this version — note
+  the module DOES separate strings and wind out of `other`, which the
+  built-in splitter cannot.
+- **Cost:** each stem is $0.07/min of input audio (music.ai/pricing, Dec 3
+  2026), so a 6-stem split is $0.42/min — about $1.26 for a 3-minute song.
+  Pay as you go is $0 to start. The app shows the estimate before each
+  split; Music AI has no balance endpoint, so it cannot show remaining
+  credit. When credits run out the split stops with an "Out of credits —
+  top up at music.ai and retry" message, and the same key works again
+  after a refill.
+- **The "Clean up stems" bundle does not exist as a shortcut:** that module
+  is a cleanup pass for already-separated stems, not a 5-stem separation
+  in one call — there is no $0.42-per-song bundle. The $1.26 figure above
+  is the honest one. (One open question the pricing page does not answer:
+  whether the all-in-one Musical Stems module bills once or per output
+  stem — the estimate uses per-stem billing, the conservative number.)
+- **Not yet verified live:** no real API key exists, so the upload / job /
+  download calls are verified against a mock only. A real key is needed to
+  confirm the workflow slug the discovery returns, the signed-URL upload
+  from a browser, and stem downloads from Music AI's CDN.
+
+## Split in browser (free, slow) — Track 1
+
+The Split tab also offers **Split in browser (free, slow)**: the song is
+separated on the visitor's own device with free open-source models — no
+server, no key, no payment, and no audio ever leaves the device. It is
+slow: vocals take roughly 30–60 minutes for a 3-minute song on a laptop
+(measured ~31× real-time on a weak dev box; the 4 s test clip takes
+~90 s in headless Chromium). Code lives in `frontend/src/browsersplit/`
+(`splitWorker.ts` runs the models in a module Web Worker;
+`mdx.ts`/`roformer.ts`/`dsp.ts` are the host DSP pipeline;
+`BrowserSplitPanel.tsx` is the UI).
+
+- **What it returns today: vocals only (MDX Kim_Vocal_2).** The vocals
+  stem lands in the timeline and the library exactly like a server stem
+  (saved to IndexedDB blobs; track URLs re-resolved after reload). The
+  panel says plainly that guitar and piano have no in-browser model and
+  are not returned — they are NOT folded into "other" (that would
+  mislabel them). Use the server split above or the Music AI key split
+  for guitar/piano.
+- **Model serving (decision): fetched at runtime from Hugging Face, NOT
+  bundled in the static build.** The 66 MB `Kim_Vocal_2.onnx` is fetched
+  from `https://huggingface.co/aaatmy/uvr-mdx-net-onnx/resolve/main/Kim_Vocal_2.onnx`
+  (a community mirror of UVR's public release; Kim_Vocal_2 was trained by
+  Kimberley Jensen, who stated 2026-10-02 it may be used "in any way you
+  like, including for commercial use"; MDX-Net architecture code is
+  kuielab's, MIT). Cloudflare Pages caps a single asset at 25 MiB, so the
+  model cannot live in the static build. Reachability + CORS were verified
+  Dec 3, 2026 (final CDN response carries
+  `access-control-allow-origin: *`, `Content-Length: 66759214`). The model
+  is cached in the Cache API after the first download and its SHA-256 is
+  verified before it runs:
+  `ce74ef3b6a6024ce44211a07be9cf8bc6d87728cc852a68ab34eb8e58cde9c8b`.
+  The 66 MB model is never committed to git.
+- **MelBand RoFormer (quality vocals) — NOT shipped.** The musetric
+  213 MB fp16 student
+  (`https://huggingface.co/musetric/mel-band-roformer-duality-student-onnx`,
+  Apache-2.0) does not load in onnxruntime-web: its weights live in an
+  external `duality_student_core_t1100.onnx.data` file, and ORT Web fails
+  session creation with `Failed to load external data file
+  "duality_student_core_t1100.onnx.data", error:
+  Module.MountedFiles is not available` — the `.data` file is never even
+  fetched. Tested in headless Chromium (SwiftShader) with ORT Web 1.22.0,
+  1.23.2 and 1.31.1, on WebGPU and WASM; Python ORT 1.23.2 loads the same
+  files fine, so this is Web-specific. A single-file repack (weights
+  inlined, 218,748,727 bytes, verified to contain zero external tensors)
+  loaded once in ORT Web 1.22 WASM (12.4 s) and then failed consistently
+  on 1.22 and 1.31.1 with `failed to load external data file:
+  /models/duality_student_core_t1100_single.onnx` — ORT Web's loader
+  cannot reliably handle a ~219 MB model file here. The graph itself is
+  fine in ORT Web (opset 23 / RMSNormalization are not the blocker: the
+  opset-17 teacher export loads, and Python ORT 1.23 loads the student).
+  The worker's MelBand path is implemented behind
+  `ENGINE_FLAGS.melband = false`; wiring it up needs a re-hosted
+  single-file copy plus a hosting decision, not just a flag flip. The
+  panel only offers MelBand when the flag is true.
+- **BS-RoFormer (drums / bass / other) — NOT shipped.** The
+  `silverdaw/bs-roformer-rhythm-onnx` checkpoint (MIT, single
+  self-contained fp16 graph, 269,457,840 bytes, opset 17, stem order
+  drums/bass/other/vocals, fixed 8 s window) creates a session fine in
+  headless Chromium (WebGPU 12.1 s, WASM 10.8 s) but the run fails on
+  every provider tried: WebGPU and WebGPU+WASM fail at the 63-input
+  `Concat` pipeline — `The number of storage buffers (63) in the Compute
+  stage exceeds the maximum per-stage limit (8)` (a SwiftShader limit;
+  unverified whether a real GPU allows more); pure WASM throws a bare C++
+  number after ~10–15 s of compute with no ORT log output, and the same
+  window run natively in Python ORT gets OOM-killed on this box, so the
+  likeliest cause is memory (257 MB model + activations) but that is not
+  proven from the browser's silent failure. The worker's BS-RoFormer path
+  is implemented behind `ENGINE_FLAGS.bsroformer = false`; drums/bass/
+  other stay server/API-only.
+- **Capability detection:** on phones (UA or coarse pointer + narrow
+  screen), low-memory devices (`deviceMemory <= 2` or JS heap limit
+  < 512 MB), or without cross-origin isolation the panel steers the user
+  to the server split or the Music AI key split with a plain message
+  instead of crashing the tab. Without COOP/COEP the split still works
+  single-threaded and the panel says so.
+- **COOP/COEP headers are load-bearing, twice over.** The dev and preview
+  servers send them (`frontend/vite.config.ts`), and the live host must
+  send the same (GitHub Pages cannot). Two things the e2e caught: (1) Vite
+  dev returns HTTP 500 for `/ort/*.mjs?import` (public-dir files "should
+  not be imported"), so the Vite plugin now serves `/ort/*` straight from
+  disk in dev; (2) Chrome blocks the Emscripten pthread module workers
+  with `net::ERR_BLOCKED_BY_RESPONSE` unless the `/ort/` responses carry
+  `Cross-Origin-Embedder-Policy: require-corp` themselves — a dynamic
+  `import()` of the same URL works without it, only the worker load
+  needs it. Production builds serve `dist/ort/` statically, where neither
+  issue arises.
+- **Honest limits / unverified:** no real-GPU run of any browser model
+  (all headless SwiftShader); MelBand WebGPU on a real GPU unverified;
+  BS-RoFormer on a real GPU unverified; phone behaviour is by detection
+  only (no real phone tested); a 3-minute song's browser split time on a
+  real laptop is an estimate from the ~31× real-time dev-box figure, not
+  a measurement; the Hugging Face mirror is a community copy, not an
+  official UVR host. The headless probes live in
+  `frontend/src/browsersplit/probes/` (`run-probe.mjs melband |
+  bsroformer | load`) with their notes in `probes/README.md`.
+
+## AI extras (Gemini — your key) and Spotify (Stage 4)
+
+### AI extras — behind the AI toggle, OFF by default
+
+The **AI extras** toggle sits top right. Before Stage 4 it was a placeholder that only
+showed a note; now turning it on mounts the AI extras panel. While the toggle is off
+nothing external can happen: the panel does not exist, no key is read, no fetch is
+made, and no audio is sent anywhere.
+
+- **Key storage (browser only, same pattern as Music AI):** sessionStorage by default
+  (gone when the tab closes); opt-in "remember on this device" also writes localStorage.
+  "Forget key" wipes both. The Gemini key is stored under different keys from the Music
+  AI key. It is sent only to `https://generativelanguage.googleapis.com`, as the
+  `x-goog-api-key` header — never in a URL, never as `Authorization`, never to any
+  other origin. Get a key at Google AI Studio (free tier); its use is billed to your
+  Google account.
+- **What Gemini receives: metadata only, never audio.** The two extras — **Describe
+  this song** (mood, likely genre, instruments) and **Mix suggestions** (which stems
+  to feature, balance starting points) — send the selected song's filename, duration,
+  detected key, BPM, and stem names as text. Gemini has not heard the song, and the
+  prompts say so, so its answers say when they are guesses from that metadata. The
+  key is validated with a cheap read-only `GET` on the model resource (no generation
+  tokens); the model is `gemini-3.8-flash`, the current Flash model as of Dec 1, 2026
+  (`gemini-2.5-flash` is deprecated and auto-routes to `gemini-3.5-flash-lite`).
+  Browser-direct calls were verified Dec 3, 2026: the CORS preflight from a browser
+  origin returns `Access-Control-Allow-Origin` for `x-goog-api-key`, and a bad key
+  returns a readable 400 "API key not valid".
+- **Deliberately not built:** lyrics transcription (it would need the audio sent to
+  Google) and chord analysis (without audio, Gemini would be guessing chords from a
+  key name; the app already detects the key locally with librosa).
+
+### Spotify track lookup — metadata only, no login
+
+Paste a Spotify track link on the Split tab to see the track title and album art, play
+it in Spotify's embedded player, and optionally save a metadata-only reference to the
+library (Songs folder, kind `spotify` — no audio file; double-clicking it opens the
+track in Spotify). The title and art come from Spotify's public oEmbed endpoint
+(no auth, no login, verified live Dec 3, 2026 with `Access-Control-Allow-Origin: *`).
+The player streams from Spotify; this app downloads nothing from Spotify. The oEmbed
+response does not include the artist name, so it is not shown here — the player shows
+it. This panel is not behind the AI toggle (it needs no key and sends no audio); it
+makes exactly one request, to Spotify's oEmbed endpoint, and only after you paste a
+link and click "Look up". There is no Spotify Web API search/login flow — oEmbed
+covers paste-a-link with no account, so a login flow would add risk for nothing.
+
 ## Models downloaded (total ~1.8 GB, gitignored under `data/`)
 
 | Model | Size | Used for |
@@ -294,5 +484,6 @@ TESTLOG.md          what was tested, with evidence
   bug was found and fixed (WaveSurfer `zoom()` throwing "No audio loaded"
   before decode). See TESTLOG.md for the full account.
 - Max upload 100 MB. No paid APIs anywhere; all models are free and
-  self-hosted. The AI toggle is OFF by default and nothing external exists
-  in Stage 2.
+  self-hosted. The AI toggle is OFF by default; while it is off nothing external
+  happens, and the AI extras never send audio — Gemini only ever receives the
+  selected song's metadata (see "AI extras" above).

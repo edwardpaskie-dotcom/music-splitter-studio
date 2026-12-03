@@ -1,0 +1,29 @@
+# Music Splitter Studio — response headers for static hosting.
+#
+# This file is copied verbatim into the build output (dist/_headers) by
+# Vite, and is read by both Cloudflare Pages and Netlify. It is the whole
+# reason the in-browser split can use multithreaded WASM: browsers only
+# expose SharedArrayBuffer when the page is cross-origin isolated, which
+# needs the two headers below on every response.
+#
+# Deliberately NOT included:
+# - No Content-Security-Policy. A wrong CSP would break the Music AI
+#   browser-direct calls (api.music.ai / cdn.music.ai) and WASM
+#   compilation; COOP + COEP are the headers the app actually needs.
+# - No Permissions-Policy disabling camera/microphone. The app records
+#   takes with getUserMedia, so the mic must stay available.
+
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# Hashed Vite assets never change content under the same name.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# HTML is the entry point: always revalidate so a new deploy is picked up.
+/*.html
+  Cache-Control: no-cache

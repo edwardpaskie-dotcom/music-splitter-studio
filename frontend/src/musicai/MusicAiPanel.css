@@ -1,0 +1,59 @@
+.musicai-panel {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  background: var(--surface);
+}
+.musicai-panel h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.musicai-panel p {
+  margin: 8px 0;
+}
+.musicai-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.musicai-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+.musicai-row label > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.musicai-row input[type='password'],
+.musicai-row input[type='text'],
+.musicai-row select {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 10px;
+  font-size: 15px;
+  min-width: 260px;
+  max-width: 100%;
+}
+.musicai-row input[type='file'] {
+  font-size: 14px;
+}
+.musicai-remember {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 6px;
+}
+.musicai-remember input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.musicai-panel a {
+  color: var(--accent);
+}

@@ -1,0 +1,68 @@
+.ai-panel {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  background: var(--surface);
+}
+.ai-panel h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.ai-panel p {
+  margin: 8px 0;
+}
+.ai-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.ai-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+.ai-row label > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.ai-row input[type='password'],
+.ai-row input[type='text'] {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 10px;
+  font-size: 15px;
+  min-width: 260px;
+  max-width: 100%;
+}
+.ai-remember {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 6px;
+}
+.ai-remember input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.ai-panel a {
+  color: var(--accent);
+}
+.ai-result {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 4px;
+}
+.ai-result h4 {
+  margin: 8px 0 4px;
+  font-size: 15px;
+}
+.ai-result p {
+  white-space: pre-wrap;
+  margin: 4px 0 8px;
+}

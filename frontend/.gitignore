@@ -11,6 +11,9 @@ node_modules
 dist
 dist-ssr
 *.local
+# Generated at dev/build start by the ort-wasm Vite plugin (copied from
+# node_modules/onnxruntime-web/dist); never committed.
+public/ort/
 
 # Editor directories and files
 .vscode/*

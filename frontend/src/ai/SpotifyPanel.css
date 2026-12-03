@@ -1,0 +1,69 @@
+.spotify-panel {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  background: var(--surface);
+}
+.spotify-panel h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.spotify-panel p {
+  margin: 8px 0;
+}
+.spotify-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.spotify-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  flex: 1;
+  min-width: 260px;
+}
+.spotify-row label > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.spotify-row input[type='text'] {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 9px 10px;
+  font-size: 15px;
+  width: 100%;
+}
+.spotify-panel a {
+  color: var(--accent);
+}
+.spotify-result {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.spotify-meta {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+.spotify-meta img {
+  border-radius: 8px;
+}
+.spotify-title {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+.spotify-result iframe {
+  border-radius: 12px;
+  border: 0;
+  display: block;
+}
